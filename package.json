@@ -1,0 +1,20 @@
+{
+  "name": "duoc-vien-tool",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Thu hoach, trong va bat Linh Trung o Duoc Vien (Tu Tien Hoi)",
+  "scripts": {
+    "start": "node src/terminal.js",
+    "terminal": "node src/terminal.js",
+    "terminal:mock": "node src/terminal.js --mock",
+    "panel": "node src/panel.js",
+    "panel:mock": "node src/panel.js --mock",
+    "test:terminal": "node --test test/terminal-garden.test.js",
+    "test": "node --test test/terminal-garden.test.js && node test/run-mock.js"
+  },
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

@@ -1,0 +1,122 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Dược Viên - Bảng điều khiển</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 16px; background: #111; color: #eee; }
+  h1 { font-size: 18px; margin: 0 0 10px; }
+  button { cursor: pointer; padding: 6px 12px; border: 0; border-radius: 6px; background: #3a6; color: #fff; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.gray { background: #555; } button.red { background: #c63; } button.blue { background: #36c; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  #busy { color: #fc3; }
+  table { border-collapse: collapse; margin-bottom: 14px; }
+  th, td { border: 1px solid #333; padding: 6px 8px; text-align: center; }
+  td.cell { min-width: 150px; }
+  .ripe { background: #2d5a27; } .pest { background: #7a2f2f; } .empty { background: #6a5a1e; }
+  .growing { background: #1f3550; } .unknown { background: #333; }
+  .cell button { display: block; margin: 4px auto 0; padding: 3px 8px; font-size: 12px; }
+  .lists { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; max-width: 900px; }
+  .box { border: 1px solid #333; border-radius: 6px; padding: 8px; }
+  .box b { display: block; margin-bottom: 4px; }
+  #logs { font: 12px monospace; white-space: pre-wrap; background: #000; padding: 8px; max-height: 220px; overflow: auto; }
+  select { padding: 4px; }
+</style>
+<h1>Dược Viên - Bảng điều khiển</h1>
+<div class="bar">
+  <button id="scan" class="gray">Quét lại</button>
+  <button id="harvestAll">Thu tất cả cây chín</button>
+  <button id="pestAll" class="red">Bắt tất cả trùng</button>
+  <button id="plantAll" class="blue">Gieo tất cả chậu trống</button>
+  <button id="runSel">Làm các chậu đã chọn</button>
+  <button id="clearSel" class="gray">Bỏ chọn</button>
+  <span id="busy"></span>
+</div>
+<div class="lists" id="lists"></div>
+<table id="grid"></table>
+<div id="meta"></div>
+<h3>Nhật ký</h3>
+<div id="logs"></div>
+<script>
+  const NAME = { ripe: 'Chín', pest: 'Có trùng', empty: 'Cần trồng', growing: 'Đang lớn', unknown: 'Không rõ' };
+  const ACT = { ripe: ['harvest', 'Thu hoạch'], pest: ['pest', 'Bắt trùng'], empty: ['plant', 'Gieo'] };
+  let S = null;
+  const selected = new Set();           // "T1:0"
+  const cropPick = {};                  // tầng -> cây đã chọn
+  const floorsSorted = () => Object.keys(S.floors).sort((a, b) => a.slice(1) - b.slice(1));
+  const cropOptions = (floor) => {
+    const names = new Set([...S.seeds.map((s) => s.name), ...Object.values(S.crops).filter(Boolean)]);
+    const cur = cropPick[floor] ?? S.crops[floor] ?? '';
+    return `<option value="">(chưa chọn)</option>` + [...names].map((n) =>
+      `<option ${n === cur ? 'selected' : ''}>${n}</option>`).join('');
+  };
+  const cropOf = (floor) => cropPick[floor] ?? S.crops[floor] ?? '';
+  const tasksFor = (state, only) => {
+    const t = [];
+    for (const f of floorsSorted()) S.floors[f].pots.forEach((p, i) => {
+      if (p.state === state && (!only || only.has(`${f}:${i}`)))
+        t.push({ floor: f, pot: i, action: ACT[state][0], crop: cropOf(f) });
+    });
+    return t;
+  };
+  async function post(url, body) {
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(body || {}) });
+    if (!r.ok) alert((await r.json()).error);
+  }
+  const run = (tasks, what) => {
+    if (!tasks.length) return alert(`Không có chậu nào để ${what}`);
+    if (confirm(`${what}: ${tasks.length} chậu?\n` + tasks.map((t) => `${t.floor}-${t.pot + 1}`).join(', '))) post('/api/run', { tasks });
+  };
+  scan.onclick = () => post('/api/scan');
+  harvestAll.onclick = () => run(tasksFor('ripe'), 'Thu hoạch');
+  pestAll.onclick = () => run(tasksFor('pest'), 'Bắt trùng');
+  plantAll.onclick = () => {
+    const t = tasksFor('empty');
+    const noCrop = t.filter((x) => !x.crop).length;
+    if (noCrop) return alert(`${noCrop} chậu trống chưa chọn cây. Hãy chọn cây ở cột "Cây gieo".`);
+    run(t, 'Gieo');
+  };
+  runSel.onclick = () => {
+    const tasks = [];
+    for (const k of selected) {
+      const [f, i] = k.split(':'); const p = S.floors[f]?.pots[i];
+      if (p && ACT[p.state]) tasks.push({ floor: f, pot: Number(i), action: ACT[p.state][0], crop: cropOf(f) });
+    }
+    if (tasks.some((t) => t.action === 'plant' && !t.crop)) return alert('Có chậu trống chưa chọn cây.');
+    run(tasks, 'Làm');
+  };
+  clearSel.onclick = () => { selected.clear(); render(); };
+  window.pick = (k) => { selected.has(k) ? selected.delete(k) : selected.add(k); };
+  window.one = (f, i) => {
+    const p = S.floors[f].pots[i]; const [action] = ACT[p.state];
+    if (action === 'plant' && !cropOf(f)) return alert('Hãy chọn cây ở cột "Cây gieo" của tầng này.');
+    post('/api/run', { tasks: [{ floor: f, pot: i, action, crop: cropOf(f) }] });
+  };
+  window.setCrop = (f, v) => { cropPick[f] = v; };
+  function render() {
+    if (document.activeElement?.tagName === 'SELECT') return; // không làm mất ô đang chọn
+    const fl = floorsSorted();
+    const busy = !!S.busy;
+    document.querySelectorAll('.bar button').forEach((b) => { if (b.id !== 'clearSel') b.disabled = busy; });
+    $busy().textContent = busy ? `Đang chạy: ${S.busy}...` : '';
+    const lists = { ripe: [], pest: [], empty: [] };
+    for (const f of fl) S.floors[f].pots.forEach((p, i) => lists[p.state]?.push(`${f}-${i + 1}`));
+    document.getElementById('lists').innerHTML = [['ripe', 'Cây chín'], ['pest', 'Có trùng'], ['empty', 'Cần trồng']]
+      .map(([k, t]) => `<div class="box ${k}"><b>${t} (${lists[k].length})</b>${lists[k].join(', ') || '-'}</div>`).join('');
+    document.getElementById('grid').innerHTML =
+      `<tr><th>Tầng</th><th>Chậu 1</th><th>Chậu 2</th><th>Chậu 3</th><th>Chậu 4</th><th>Cây gieo</th></tr>` +
+      fl.map((f) => `<tr><th>${f}</th>` + S.floors[f].pots.map((p, i) => {
+        const k = `${f}:${i}`; const a = ACT[p.state];
+        return `<td class="cell ${p.state}">${NAME[p.state]}` + (a
+          ? `<br><label><input type="checkbox" ${selected.has(k) ? 'checked' : ''} ${busy ? 'disabled' : ''} onchange="pick('${k}')"> chọn</label>
+             <button ${busy ? 'disabled' : ''} onclick="one('${f}',${i})">${a[1]}</button>` : '') + `</td>`;
+      }).join('') + `<td><select onchange="setCrop('${f}',this.value)">${cropOptions(f)}</select></td></tr>`).join('');
+    document.getElementById('meta').textContent = S.updated ? `Quét lần cuối: ${new Date(S.updated).toLocaleTimeString('vi-VN')}` : 'Chưa quét xong.';
+    document.getElementById('logs').textContent = S.logs.join('\n');
+  }
+  const $busy = () => document.getElementById('busy');
+  async function tick() {
+    try { S = await (await fetch('/api/state')).json(); render(); } catch {}
+    setTimeout(tick, 1500);
+  }
+  tick();
+</script>

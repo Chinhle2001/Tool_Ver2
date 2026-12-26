@@ -1,0 +1,16 @@
+{
+  "url": "https://tutienhoi.com/duoc-vien",
+  "intervalMinutes": 10,
+  "maxSpendPerRound": 15000,
+  "loginWaitMinutes": 10,
+  "panelPort": 3456,
+  "crops": {
+    "T1": "Thanh Trúc Măng",
+    "T2": "Lôi Minh Đằng",
+    "T3": "Lôi Minh Đằng",
+    "T4": "Lôi Minh Đằng",
+    "T5": "Lôi Minh Đằng",
+    "T6": "Lôi Minh Đằng",
+    "T7": "Lôi Minh Đằng"
+  }
+}
